@@ -6,18 +6,15 @@
 #include "pacient.h"
 #include "tratament.h"
 
-#include <deque>
 #include <iostream>
 #include <string>
 #include <vector>
 
-// Gestioneaza pacientii, medicii si fisele de consultatie ale clinicii.
 class Clinica {
 private:
     std::string numeClinica;
-    // Folosim std::deque ca adaugarea de elemente noi sa nu invalideze pointerii din fise.
-    std::deque<Pacient> listaPacienti;
-    std::deque<Medic> listaMedici;
+    std::vector<Pacient> listaPacienti;
+    std::vector<Medic> listaMedici;
     std::vector<FisaConsultatie> listaFise;
     int urmatorIdPacient;
     int urmatorIdMedic;
@@ -28,18 +25,20 @@ private:
     void proceseazaLinieConfig(const std::string& linie);
 
 public:
+    Clinica();
     explicit Clinica(const std::string& numeClinica);
-    Clinica(const Clinica&) = delete;
-    Clinica& operator=(const Clinica&) = delete;
+
+    const std::string& getNume() const;
+    void setNume(const std::string& numeNou);
 
     bool incarcaDateDinFisier(const std::string& caleFisier);
-
     Pacient* adaugaPacient(const Pacient& pacient);
     Medic* adaugaMedic(const Medic& medic);
 
     bool programeazaConsultatie(int idPacient,
                                const std::string& dataConsultatie,
                                int nivelUrgenta,
+                               int durataMinute,
                                const std::vector<Tratament>& tratamente);
     bool finalizeazaFisa(int idFisa, const std::string& diagnosticFinal);
 
@@ -56,4 +55,4 @@ public:
     friend std::ostream& operator<<(std::ostream& iesire, const Clinica& clinica);
 };
 
-#endif // CLINICA_H
+#endif

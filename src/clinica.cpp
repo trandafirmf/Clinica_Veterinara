@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <limits>
 #include <sstream>
 
 namespace {
@@ -56,13 +55,56 @@ bool convertesteDouble(const std::string& text, double& rezultat) {
     return true;
 }
 
+bool parseazaBool(const std::string& text) {
+    return text == "1" || text == "true" || text == "DA" || text == "da";
+}
+
+bool parseazaTratament(const std::string& specificatie, Tratament& rezultat) {
+    const std::vector<std::string> parti = desparteLinie(specificatie, ':');
+    if (parti.size() < 4 || parti[0].empty()) {
+        return false;
+    }
+    double pret = 0.0;
+    int zile = 0;
+    int retetaInt = 0;
+    if (!convertesteDouble(parti[1], pret) ||
+        !convertesteInt(parti[2], zile) ||
+        !convertesteInt(parti[3], retetaInt)) {
+        return false;
+    }
+    rezultat = Tratament(parti[0], pret, zile, retetaInt != 0);
+    return true;
+}
+
 } // namespace
 
-Clinica::Clinica(const std::string& numeClinica)
-    : numeClinica(numeClinica),
+Clinica::Clinica()
+    : numeClinica(),
+      listaPacienti(),
+      listaMedici(),
+      listaFise(),
       urmatorIdPacient(1),
       urmatorIdMedic(1),
       urmatorIdFisa(1) {}
+
+Clinica::Clinica(const std::string& numeClinica)
+    : numeClinica(numeClinica),
+      listaPacienti(),
+      listaMedici(),
+      listaFise(),
+      urmatorIdPacient(1),
+      urmatorIdMedic(1),
+      urmatorIdFisa(1) {}
+
+const std::string& Clinica::getNume() const {
+    return numeClinica;
+}
+
+void Clinica::setNume(const std::string& numeNou) {
+    if (!numeNou.empty()) {
+        numeClinica = numeNou;
+    }
+}
 
 Pacient* Clinica::gasestePacient(int idPacient) {
     for (Pacient& pacient : listaPacienti) {
@@ -114,13 +156,15 @@ void Clinica::proceseazaLinieConfig(const std::string& linie) {
 
     const std::string tip = campuri[0];
 
-    if (tip == "PACIENT" && campuri.size() >= 6) {
+    if (tip == "CLINICA" && campuri.size() >= 2 && !campuri[1].empty()) {
+        numeClinica = campuri[1];
+    } else if (tip == "PACIENT" && campuri.size() >= 6) {
         int varsta = 0;
         double greutate = 0.0;
         if (!convertesteInt(campuri[3], varsta) || !convertesteDouble(campuri[4], greutate)) {
             return;
         }
-        const bool esteVaccinat = (campuri[5] == "1" || campuri[5] == "true" || campuri[5] == "DA");
+        const bool esteVaccinat = parseazaBool(campuri[5]);
         Pacient p(urmatorIdPacient, campuri[1], campuri[2], varsta, greutate, esteVaccinat);
         for (std::size_t i = 6; i < campuri.size(); ++i) {
             if (!campuri[i].empty()) {
@@ -128,29 +172,39 @@ void Clinica::proceseazaLinieConfig(const std::string& linie) {
             }
         }
         adaugaPacient(p);
-    } else if (tip == "MEDIC" && campuri.size() >= 4) {
+    } else if (tip == "MEDIC" && campuri.size() >= 6) {
         int aniExperienta = 0;
-        if (!convertesteInt(campuri[3], aniExperienta)) {
+        double tarif = 0.0;
+        if (!convertesteInt(campuri[3], aniExperienta) || !convertesteDouble(campuri[4], tarif)) {
             return;
         }
-        const bool urgenta =
-            (campuri.size() >= 5) &&
-            (campuri[4] == "1" || campuri[4] == "true" || campuri[4] == "DA");
-        Medic m(urmatorIdMedic, campuri[1], campuri[2], aniExperienta, urgenta);
+        const bool urgenta = parseazaBool(campuri[5]);
+        Medic m(urmatorIdMedic, campuri[1], campuri[2], aniExperienta, tarif, urgenta);
         adaugaMedic(m);
-    } else if (tip == "FISA" && campuri.size() >= 4) {
+    } else if (tip == "FISA" && campuri.size() >= 5) {
         int idPacient = 0;
-        int nivelUrgenta = 1;
-        if (!convertesteInt(campuri[1], idPacient) || !convertesteInt(campuri[3], nivelUrgenta)) {
+        int nivelUrgenta = 0;
+        int durataMinute = 0;
+        if (!convertesteInt(campuri[1], idPacient) ||
+            !convertesteInt(campuri[3], nivelUrgenta) ||
+            !convertesteInt(campuri[4], durataMinute)) {
             return;
         }
         std::vector<Tratament> tratamente;
-        for (std::size_t i = 4; i < campuri.size(); ++i) {
+        for (std::size_t i = 5; i < campuri.size(); ++i) {
             if (!campuri[i].empty()) {
-                tratamente.push_back(Tratament(campuri[i], 0.0));
+                Tratament t;
+                if (parseazaTratament(campuri[i], t)) {
+                    tratamente.push_back(t);
+                }
             }
         }
-        programeazaConsultatie(idPacient, campuri[2], nivelUrgenta, tratamente);
+        programeazaConsultatie(idPacient, campuri[2], nivelUrgenta, durataMinute, tratamente);
+    } else if (tip == "INCHIDE_FISA" && campuri.size() >= 3) {
+        int idFisa = 0;
+        if (convertesteInt(campuri[1], idFisa) && !campuri[2].empty()) {
+            finalizeazaFisa(idFisa, campuri[2]);
+        }
     }
 }
 
@@ -184,6 +238,7 @@ Medic* Clinica::adaugaMedic(const Medic& medic) {
 bool Clinica::programeazaConsultatie(int idPacient,
                                     const std::string& dataConsultatie,
                                     int nivelUrgenta,
+                                    int durataMinute,
                                     const std::vector<Tratament>& tratamente) {
     Pacient* pacient = gasestePacient(idPacient);
     if (pacient == nullptr) {
@@ -196,6 +251,7 @@ bool Clinica::programeazaConsultatie(int idPacient,
                          medic,
                          dataConsultatie,
                          nivelUrgenta,
+                         durataMinute,
                          tratamente);
     listaFise.push_back(fisa);
     return true;
