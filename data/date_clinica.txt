@@ -1,0 +1,15 @@
+# CLINICA | nume
+# PACIENT | nume | specie | varsta | greutate | vaccinat(0/1) | alergie1 | alergie2 ...
+# MEDIC   | nume | specializare | aniExperienta | tarif | urgente(0/1)
+# FISA    | idPacient | data | nivelUrgenta | durataMinute | denumire:pret:zile:reteta(0/1) ...
+# INCHIDE_FISA | idFisa | diagnostic
+
+CLINICA | Clinica_SanVet
+PACIENT | Max | Caine | 11 | 24.5 | 0 | pui
+PACIENT | Mimi | Pisica | 2 | 4.2 | 1
+
+MEDIC | Dr.Popescu | Caine | 8 | 150.0 | 1
+MEDIC | Dr.Ionescu | General | 3 | 110.0 | 0
+
+FISA | 1 | 2026-12-15 | 4 | 45 | Antibiotic:45.0:5:1 | Vitamine:20.0:3:0
+INCHIDE_FISA | 1 | Dermatita_alergica
